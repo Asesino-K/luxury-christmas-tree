@@ -1,0 +1,850 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Luxury Gesture Christmas Tree | 奢华手势圣诞树</title>
+    <style>
+        /* --- 全局与字体 --- */
+        @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&family=Noto+Serif+SC:wght@400;700&display=swap');
+
+        :root {
+            --gold: #d4af37;
+            --gold-light: #f9e5a1;
+            --green-deep: #0b2618;
+            --red-accent: #8a0303;
+            --glass-bg: rgba(20, 20, 20, 0.6);
+            --glass-border: 1px solid rgba(212, 175, 55, 0.3);
+        }
+
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            background-color: #000;
+            overflow: hidden;
+            font-family: 'Cinzel', 'Noto Serif SC', serif;
+            color: var(--gold);
+            user-select: none;
+        }
+
+        #canvas-container {
+            width: 100%;
+            height: 100%;
+            position: absolute;
+            z-index: 1;
+        }
+
+        /* --- 加载动画 --- */
+        #loader {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: #000;
+            z-index: 9999;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            transition: opacity 1s ease;
+        }
+        .spinner {
+            width: 60px;
+            height: 60px;
+            border: 2px solid rgba(212, 175, 55, 0.1);
+            border-top: 2px solid var(--gold);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-bottom: 20px;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        #loader-text { font-size: 1.2rem; letter-spacing: 2px; color: var(--gold-light); }
+
+        /* --- UI 通用组件 --- */
+        .glass-panel {
+            background: var(--glass-bg);
+            backdrop-filter: blur(10px);
+            border: var(--glass-border);
+            border-radius: 8px;
+            box-shadow: 0 4px 30px rgba(0, 0, 0, 0.5);
+            pointer-events: auto;
+            transition: all 0.3s ease;
+        }
+
+        button {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid var(--gold);
+            color: var(--gold);
+            padding: 8px 16px;
+            font-family: inherit;
+            cursor: pointer;
+            transition: all 0.3s;
+            text-transform: uppercase;
+            font-size: 0.9rem;
+            border-radius: 4px;
+        }
+        button:hover {
+            background: rgba(212, 175, 55, 0.2);
+            box-shadow: 0 0 10px rgba(212, 175, 55, 0.4);
+        }
+        button:active { transform: scale(0.98); }
+
+        /* --- 顶部控制 --- */
+        #top-controls {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            z-index: 10;
+        }
+
+        /* --- 底部控制 --- */
+        #bottom-controls {
+            position: absolute;
+            bottom: 30px;
+            left: 30px;
+            z-index: 10;
+            display: flex;
+            gap: 15px;
+            flex-direction: column;
+            align-items: flex-start;
+        }
+        .control-group {
+            display: flex;
+            gap: 10px;
+        }
+
+        /* --- 摄像头预览 --- */
+        #camera-wrapper {
+            position: absolute;
+            bottom: 30px;
+            right: 30px;
+            width: 200px;
+            height: 150px;
+            z-index: 10;
+            overflow: hidden;
+        }
+        #webcam {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            transform: scaleX(-1); /* 镜像翻转 */
+        }
+        .status-dot {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #333;
+            box-shadow: 0 0 5px #000;
+        }
+        .status-dot.active { background: #00ff00; box-shadow: 0 0 8px #00ff00; }
+        .gesture-label {
+            position: absolute;
+            bottom: 5px;
+            left: 0;
+            width: 100%;
+            text-align: center;
+            font-size: 0.8rem;
+            color: var(--gold-light);
+            text-shadow: 0 2px 4px #000;
+            background: linear-gradient(to top, rgba(0,0,0,0.8), transparent);
+        }
+
+        /* --- 照片管理器 --- */
+        #photo-manager {
+            position: fixed;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%) scale(0.9);
+            width: 80%;
+            max-width: 800px;
+            height: 70%;
+            z-index: 100;
+            display: flex;
+            flex-direction: column;
+            padding: 20px;
+            opacity: 0;
+            pointer-events: none;
+        }
+        #photo-manager.open {
+            opacity: 1;
+            transform: translate(-50%, -50%) scale(1);
+            pointer-events: auto;
+        }
+        .pm-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            border-bottom: 1px solid var(--gold);
+            padding-bottom: 10px;
+        }
+        .pm-grid {
+            flex: 1;
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+            gap: 15px;
+            overflow-y: auto;
+            padding-right: 5px;
+        }
+        /* 自定义滚动条 */
+        .pm-grid::-webkit-scrollbar { width: 6px; }
+        .pm-grid::-webkit-scrollbar-thumb { background: var(--gold); border-radius: 3px; }
+        
+        .photo-item {
+            position: relative;
+            aspect-ratio: 1;
+            border: 1px solid var(--gold);
+            overflow: hidden;
+            border-radius: 4px;
+        }
+        .photo-item img {
+            width: 100%; height: 100%; object-fit: cover;
+        }
+        .delete-btn {
+            position: absolute;
+            top: 5px; right: 5px;
+            width: 24px; height: 24px;
+            background: var(--red-accent);
+            color: white;
+            border: none;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 14px;
+            cursor: pointer;
+            opacity: 0.8;
+        }
+        .delete-btn:hover { opacity: 1; transform: scale(1.1); }
+
+        /* 输入隐藏 */
+        input[type="file"] { display: none; }
+
+    </style>
+    <!-- Import Maps -->
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/",
+                "@mediapipe/tasks-vision": "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/+esm"
+            }
+        }
+    </script>
+</head>
+<body>
+
+    <!-- 加载层 -->
+    <div id="loader">
+        <div class="spinner"></div>
+        <div id="loader-text">INITIALIZING LUXURY ENGINE...</div>
+    </div>
+
+    <!-- 3D 容器 -->
+    <div id="canvas-container"></div>
+
+    <!-- 顶部全屏按钮 -->
+    <div id="top-controls">
+        <button id="fullscreen-btn" class="glass-panel">⛶ 全屏显示</button>
+    </div>
+
+    <!-- 底部功能区 -->
+    <div id="bottom-controls">
+        <div class="control-group">
+            <button id="add-photo-btn" class="glass-panel">+ 添加照片</button>
+            <button id="manage-photo-btn" class="glass-panel">⚙ 管理照片</button>
+        </div>
+        <div class="control-group">
+            <button id="music-btn" class="glass-panel">♫ 添加音乐</button>
+            <button id="music-toggle" class="glass-panel" style="display:none;">▶ 播放</button>
+        </div>
+        <input type="file" id="photo-input" accept="image/*" multiple>
+        <input type="file" id="music-input" accept="audio/*">
+    </div>
+
+    <!-- 摄像头预览 -->
+    <div id="camera-wrapper" class="glass-panel">
+        <video id="webcam" autoplay playsinline></video>
+        <div class="status-dot" id="cam-status"></div>
+        <div class="gesture-label" id="gesture-text">等待手势...</div>
+    </div>
+
+    <!-- 照片管理器弹窗 -->
+    <div id="photo-manager" class="glass-panel">
+        <div class="pm-header">
+            <h3>照片管理</h3>
+            <button id="close-pm-btn" style="border:none; font-size:1.5rem;">×</button>
+        </div>
+        <div class="pm-grid" id="pm-grid">
+            <!-- 动态插入 -->
+        </div>
+    </div>
+
+    <audio id="bg-music" loop></audio>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+        import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+        import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+        import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+        import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+        import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision';
+
+        // --- 全局变量与配置 ---
+        const CONFIG = {
+            colors: {
+                gold: 0xd4af37,
+                green: 0x0b2618,
+                red: 0x8a0303,
+                white: 0xffffff
+            },
+            tree: {
+                height: 120,
+                radius: 40,
+                particleCount: 1500,
+                turns: 6
+            },
+            gesture: {
+                pinchThreshold: 0.05,
+                smoothFactor: 0.1
+            }
+        };
+
+        let scene, camera, renderer, composer, controls;
+        let particles, particleGeo, particleMat;
+        let photos = []; // 存储照片Mesh对象
+        let time = 0;
+        let handLandmarker;
+        let lastVideoTime = -1;
+        let currentGesture = 'NONE'; // TREE, SCATTER, FOCUS
+        let handX = 0; // 手在屏幕X轴的归一化位置
+        let activePhoto = null; // 当前被捏合聚焦的照片
+        let treeGroup = new THREE.Group();
+        let scatterGroup = new THREE.Group(); // 逻辑组，不直接add到scene，用于计算位置
+
+        const loaderEl = document.getElementById('loader');
+        const loaderText = document.getElementById('loader-text');
+        const gestureLabel = document.getElementById('gesture-text');
+        const camStatus = document.getElementById('cam-status');
+
+        // --- 初始化 Three.js 场景 ---
+        async function init3D() {
+            // 场景
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x020202);
+            scene.fog = new THREE.FogExp2(0x020202, 0.002);
+
+            // 相机
+            camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.set(0, 40, 150);
+
+            // 渲染器
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            renderer.toneMappingExposure = 1.0;
+            document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+            // 环境贴图 (RoomEnvironment 提供高级反射质感)
+            const pmremGenerator = new THREE.PMREMGenerator(renderer);
+            scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+
+            // 后处理 (Bloom)
+            const renderScene = new RenderPass(scene, camera);
+            const bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 1.5, 0.4, 0.85);
+            bloomPass.threshold = 0;
+            bloomPass.strength = 1.2; // 辉光强度
+            bloomPass.radius = 0.5;
+
+            composer = new EffectComposer(renderer);
+            composer.addPass(renderScene);
+            composer.addPass(bloomPass);
+
+            // 控制器
+            controls = new OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.05;
+            controls.autoRotate = true;
+            controls.autoRotateSpeed = 1.0;
+
+            // 创建圣诞树粒子系统
+            createParticles();
+            scene.add(treeGroup);
+
+            // 监听窗口大小
+            window.addEventListener('resize', onWindowResize);
+        }
+
+        // --- 粒子系统逻辑 ---
+        function createParticles() {
+            // 使用 InstancedMesh 提升性能
+            // 1. 基础光球
+            const sphereGeo = new THREE.SphereGeometry(0.5, 8, 8);
+            const sphereMat = new THREE.MeshStandardMaterial({ 
+                color: CONFIG.colors.gold, 
+                emissive: CONFIG.colors.gold,
+                emissiveIntensity: 0.5,
+                roughness: 0.1,
+                metalness: 0.9
+            });
+            particles = new THREE.InstancedMesh(sphereGeo, sphereMat, CONFIG.tree.particleCount);
+            
+            // 数据存储：初始位置(Tree)，散开位置(Scatter)，当前位置
+            particles.userData = {
+                treePositions: [],
+                scatterPositions: [],
+                velocities: [],
+                phases: []
+            };
+
+            const dummy = new THREE.Object3D();
+
+            for (let i = 0; i < CONFIG.tree.particleCount; i++) {
+                // 1. 树形态 (螺旋)
+                const angle = (i / CONFIG.tree.particleCount) * Math.PI * 2 * CONFIG.tree.turns;
+                const heightRatio = i / CONFIG.tree.particleCount; // 0 (bottom) to 1 (top)
+                const y = heightRatio * CONFIG.tree.height - (CONFIG.tree.height / 2);
+                const r = CONFIG.tree.radius * (1 - heightRatio) + Math.random() * 2;
+                const x = Math.cos(angle) * r;
+                const z = Math.sin(angle) * r;
+                
+                particles.userData.treePositions.push(new THREE.Vector3(x, y, z));
+
+                // 2. 散开形态 (随机云)
+                const sx = (Math.random() - 0.5) * 200;
+                const sy = (Math.random() - 0.5) * 200;
+                const sz = (Math.random() - 0.5) * 200;
+                particles.userData.scatterPositions.push(new THREE.Vector3(sx, sy, sz));
+
+                // 3. 初始设置
+                dummy.position.set(x, y, z);
+                dummy.scale.setScalar(Math.random() * 0.5 + 0.5);
+                dummy.updateMatrix();
+                particles.setMatrixAt(i, dummy.matrix);
+                
+                particles.userData.velocities.push(new THREE.Vector3(0,0,0));
+                particles.userData.phases.push(Math.random() * Math.PI * 2);
+            }
+
+            treeGroup.add(particles);
+
+            // 添加一些装饰物 (糖果/方块) - 简化为少量的红色立方体
+            const boxGeo = new THREE.BoxGeometry(1.5, 1.5, 1.5);
+            const boxMat = new THREE.MeshStandardMaterial({ color: CONFIG.colors.red, roughness: 0.2, metalness: 0.5 });
+            const boxes = new THREE.InstancedMesh(boxGeo, boxMat, 100);
+            for(let i=0; i<100; i++) {
+                const pIndex = Math.floor(Math.random() * CONFIG.tree.particleCount);
+                const pos = particles.userData.treePositions[pIndex];
+                dummy.position.copy(pos).addScalar(2); // 稍微偏移
+                dummy.rotation.set(Math.random(), Math.random(), Math.random());
+                dummy.updateMatrix();
+                boxes.setMatrixAt(i, dummy.matrix);
+            }
+            // 将装饰物也绑在树的变换逻辑里比较复杂，这里简化为静态装饰，或者简单跟随父级旋转
+            treeGroup.add(boxes);
+        }
+
+        function updateParticles(dt) {
+            time += dt;
+            const dummy = new THREE.Object3D();
+            const targetPositions = (currentGesture === 'SCATTER') ? particles.userData.scatterPositions : particles.userData.treePositions;
+            
+            // 边缘旋转逻辑 (当手张开时)
+            if (currentGesture === 'SCATTER') {
+                const rotationSpeed = (Math.abs(handX) > 0.2) ? handX * 1.2 : 0;
+                treeGroup.rotation.y += rotationSpeed * dt;
+            } else {
+                // 自动缓慢旋转
+                treeGroup.rotation.y += 0.2 * dt;
+            }
+
+            // 更新粒子位置
+            for (let i = 0; i < CONFIG.tree.particleCount; i++) {
+                particles.getMatrixAt(i, dummy.matrix);
+                dummy.matrix.decompose(dummy.position, dummy.rotation, dummy.scale);
+
+                const target = targetPositions[i];
+                
+                // 悬浮波动
+                const floatY = Math.sin(time * 2 + particles.userData.phases[i]) * 0.2;
+                const dest = target.clone().add(new THREE.Vector3(0, floatY, 0));
+
+                // Lerp 平滑移动
+                dummy.position.lerp(dest, 0.05); // 0.05 是平滑系数
+                
+                // 动态缩放
+                if(currentGesture === 'TREE') {
+                     dummy.scale.lerp(new THREE.Vector3(1,1,1), 0.1);
+                } else {
+                     dummy.scale.lerp(new THREE.Vector3(0.5,0.5,0.5), 0.1);
+                }
+
+                dummy.updateMatrix();
+                particles.setMatrixAt(i, dummy.matrix);
+            }
+            particles.instanceMatrix.needsUpdate = true;
+        }
+
+        // --- 照片功能逻辑 ---
+        function createPhotoMesh(texture, id) {
+            // 相框材质
+            const frameMat = new THREE.MeshStandardMaterial({ 
+                color: CONFIG.colors.gold, 
+                roughness: 0.3, 
+                metalness: 1.0 
+            });
+            // 照片材质
+            const photoMat = new THREE.MeshBasicMaterial({ map: texture, side: THREE.DoubleSide });
+
+            // 几何体
+            const w = 8, h = 8 * (texture.image.height / texture.image.width);
+            const photoGeo = new THREE.PlaneGeometry(w, h);
+            const frameGeo = new THREE.BoxGeometry(w + 0.5, h + 0.5, 0.2);
+
+            // 组合 Mesh
+            const photoMesh = new THREE.Mesh(photoGeo, photoMat);
+            const frameMesh = new THREE.Mesh(frameGeo, frameMat);
+            
+            photoMesh.position.z = 0.11;
+            frameMesh.add(photoMesh); // 将照片作为相框的子对象
+
+            // 随机位置 (混入树中)
+            const angle = Math.random() * Math.PI * 2;
+            const r = Math.random() * 20 + 10;
+            const y = (Math.random() - 0.5) * 80;
+            
+            frameMesh.position.set(Math.cos(angle)*r, y, Math.sin(angle)*r);
+            frameMesh.lookAt(0, y, 0); // 朝向中心，反之则 lookAt(camera)
+            frameMesh.userData = {
+                id: id,
+                originalPos: frameMesh.position.clone(),
+                originalRot: frameMesh.rotation.clone(),
+                isFocused: false
+            };
+
+            treeGroup.add(frameMesh);
+            photos.push(frameMesh);
+            return frameMesh;
+        }
+
+        function handlePhotoUpload(event) {
+            const files = event.target.files;
+            if (!files.length) return;
+
+            Array.from(files).forEach(file => {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    const img = new Image();
+                    img.src = e.target.result;
+                    img.onload = () => {
+                        const tex = new THREE.Texture(img);
+                        tex.needsUpdate = true;
+                        tex.colorSpace = THREE.SRGBColorSpace;
+                        const id = Date.now() + Math.random();
+                        createPhotoMesh(tex, id);
+                        addPhotoToManager(img.src, id);
+                    };
+                };
+                reader.readAsDataURL(file);
+            });
+        }
+
+        function removePhoto(id) {
+            const index = photos.findIndex(p => p.userData.id === id);
+            if (index > -1) {
+                const mesh = photos[index];
+                treeGroup.remove(mesh);
+                // 释放资源
+                mesh.children[0].material.map.dispose();
+                mesh.children[0].material.dispose();
+                mesh.material.dispose();
+                photos.splice(index, 1);
+            }
+        }
+
+        // --- 照片管理 UI ---
+        const photoManager = document.getElementById('photo-manager');
+        const pmGrid = document.getElementById('pm-grid');
+        
+        function addPhotoToManager(src, id) {
+            const div = document.createElement('div');
+            div.className = 'photo-item';
+            div.id = `pm-item-${id}`;
+            div.innerHTML = `
+                <img src="${src}">
+                <button class="delete-btn" onclick="window.deletePhotoExtern(${id})">×</button>
+            `;
+            pmGrid.appendChild(div);
+        }
+
+        window.deletePhotoExtern = (id) => {
+            removePhoto(id);
+            const el = document.getElementById(`pm-item-${id}`);
+            if(el) el.remove();
+        };
+
+        // --- 音乐逻辑 ---
+        const audioEl = document.getElementById('bg-music');
+        const musicBtn = document.getElementById('music-toggle');
+        
+        function handleMusicUpload(e) {
+            const file = e.target.files[0];
+            if(file) {
+                const url = URL.createObjectURL(file);
+                audioEl.src = url;
+                audioEl.play();
+                musicBtn.style.display = 'block';
+                musicBtn.innerText = '❚❚ 暂停';
+            }
+        }
+
+        musicBtn.addEventListener('click', () => {
+            if(audioEl.paused) {
+                audioEl.play();
+                musicBtn.innerText = '❚❚ 暂停';
+            } else {
+                audioEl.pause();
+                musicBtn.innerText = '▶ 播放';
+            }
+        });
+
+        // --- MediaPipe 手势识别 ---
+        async function initMediaPipe() {
+            try {
+                const vision = await FilesetResolver.forVisionTasks(
+                    "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm"
+                );
+                
+                handLandmarker = await HandLandmarker.createFromOptions(vision, {
+                    baseOptions: {
+                        modelAssetPath: `https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task`,
+                        delegate: "GPU"
+                    },
+                    runningMode: "VIDEO",
+                    numHands: 1
+                });
+                
+                loaderText.innerText = "STARTING CAMERA...";
+                startCamera();
+            } catch (error) {
+                console.error(error);
+                loaderText.innerText = "ERROR LOADING AI";
+            }
+        }
+
+        function startCamera() {
+            const video = document.getElementById('webcam');
+            if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+                navigator.mediaDevices.getUserMedia({ video: true }).then((stream) => {
+                    video.srcObject = stream;
+                    video.addEventListener('loadeddata', () => {
+                        camStatus.classList.add('active');
+                        loaderEl.style.opacity = 0;
+                        setTimeout(() => loaderEl.remove(), 1000);
+                        predictWebcam();
+                    });
+                }).catch(err => {
+                    loaderText.innerText = "CAMERA DENIED";
+                });
+            }
+        }
+
+        async function predictWebcam() {
+            const video = document.getElementById('webcam');
+            let nowInMs = Date.now();
+            
+            if (lastVideoTime !== video.currentTime) {
+                lastVideoTime = video.currentTime;
+                const results = handLandmarker.detectForVideo(video, nowInMs);
+                
+                if (results.landmarks && results.landmarks.length > 0) {
+                    processGestures(results.landmarks[0]);
+                } else {
+                    currentGesture = 'NONE';
+                    gestureLabel.innerText = "未检测到手";
+                    handX = 0;
+                    releaseFocus(); // 没手的时候也释放照片
+                }
+            }
+            requestAnimationFrame(predictWebcam);
+        }
+
+        function processGestures(landmarks) {
+            // 关键点: 0: Wrist, 4: ThumbTip, 8: IndexTip, 12: MiddleTip, 16: RingTip, 20: PinkyTip
+            const thumbTip = landmarks[4];
+            const indexTip = landmarks[8];
+            const middleTip = landmarks[12];
+            const ringTip = landmarks[16];
+            const pinkyTip = landmarks[20];
+            const wrist = landmarks[0];
+
+            // 1. 计算手在屏幕的相对 X 坐标 (镜像后: 左是-1, 右是1)
+            // MediaPipe x is 0(left) to 1(right). CSS mirrored.
+            // Screen logic: Normalized (-1 to 1)
+            handX = (landmarks[9].x - 0.5) * 2; // 使用中指根部作为手的中心
+
+            // 2. 捏合检测 (Focus)
+            const pinchDist = Math.hypot(thumbTip.x - indexTip.x, thumbTip.y - indexTip.y);
+            
+            // 3. 握拳/张开检测
+            // 简单算法：指尖到手腕的平均距离
+            const tips = [indexTip, middleTip, ringTip, pinkyTip];
+            let avgDistToWrist = 0;
+            tips.forEach(tip => {
+                avgDistToWrist += Math.hypot(tip.x - wrist.x, tip.y - wrist.y);
+            });
+            avgDistToWrist /= 4;
+
+            if (pinchDist < CONFIG.gesture.pinchThreshold) {
+                currentGesture = 'FOCUS';
+                gestureLabel.innerText = "👌 聚焦模式";
+                handlePinchFocus();
+            } else if (avgDistToWrist < 0.2) { // 阈值需调试
+                currentGesture = 'TREE';
+                gestureLabel.innerText = "✊ 聚合形态";
+                releaseFocus();
+                controls.autoRotate = true; // 树模式下自动旋转
+            } else {
+                currentGesture = 'SCATTER';
+                gestureLabel.innerText = "🖐 散开/旋转";
+                releaseFocus();
+                controls.autoRotate = false; // 散开由手势控制
+            }
+        }
+
+        // --- 智能聚焦逻辑 ---
+        function handlePinchFocus() {
+            if (activePhoto) return; // 已经有聚焦的了
+
+            // 找到离屏幕中心最近的照片
+            // 判定半径 0.55 (NDC空间)
+            let closestDist = Infinity;
+            let candidate = null;
+
+            photos.forEach(photo => {
+                // 克隆位置转为世界坐标（如果父级在动）
+                const worldPos = new THREE.Vector3();
+                photo.getWorldPosition(worldPos);
+                
+                // 投影到 NDC (-1 to 1)
+                worldPos.project(camera);
+                
+                const dist2D = Math.hypot(worldPos.x, worldPos.y); // 离屏幕中心的距离
+                
+                // 必须在正面 (z < 1) 且在圆内
+                if (worldPos.z < 1 && dist2D < 0.55 && dist2D < closestDist) {
+                    closestDist = dist2D;
+                    candidate = photo;
+                }
+            });
+
+            if (candidate) {
+                activePhoto = candidate;
+                activePhoto.userData.isFocused = true;
+                
+                // 目标位置：相机前方
+                const camDir = new THREE.Vector3();
+                camera.getWorldDirection(camDir);
+                const targetPos = camera.position.clone().add(camDir.multiplyScalar(30)); // 距离相机30单位
+                
+                // 动画不在这里做，updateLoop里插值
+                activePhoto.userData.targetPos = treeGroup.worldToLocal(targetPos); // 转回局部坐标
+                activePhoto.userData.targetRot = camera.rotation.clone(); // 面向相机
+                activePhoto.userData.targetScale = 2.8; 
+            }
+        }
+
+        function releaseFocus() {
+            if (activePhoto) {
+                activePhoto.userData.isFocused = false;
+                activePhoto = null;
+            }
+        }
+
+        function updatePhotos(dt) {
+            photos.forEach(photo => {
+                if (photo.userData.isFocused) {
+                    photo.position.lerp(photo.userData.targetPos, 0.1);
+                    // Quaternion slerp for rotation would be better, but simple lerp ok for small updates
+                    // Using lookAt logic instead for stability
+                    const worldPos = new THREE.Vector3();
+                    photo.getWorldPosition(worldPos);
+                    photo.lookAt(camera.position); 
+                    
+                    const currentScale = photo.scale.x; // assuming uniform
+                    const newScale = THREE.MathUtils.lerp(currentScale, photo.userData.targetScale, 0.1);
+                    photo.scale.setScalar(newScale);
+                } else {
+                    // 回归原位
+                    photo.position.lerp(photo.userData.originalPos, 0.05);
+                    // 回归原角度 (这里简化处理，lookAt center)
+                    // photo.rotation.setFromVector3(photo.userData.originalRot); // complex to slerp euler
+                    const zero = new THREE.Vector3(0, photo.position.y, 0);
+                    const targetQ = new THREE.Quaternion().setFromRotationMatrix(
+                        new THREE.Matrix4().lookAt(photo.position, zero, new THREE.Vector3(0,1,0))
+                    );
+                    photo.quaternion.slerp(targetQ, 0.05);
+                    photo.scale.setScalar(THREE.MathUtils.lerp(photo.scale.x, 1, 0.05));
+                }
+            });
+        }
+
+        // --- 主循环 ---
+        function animate() {
+            requestAnimationFrame(animate);
+
+            const dt = 0.016; // 简化时间步长
+            
+            if (controls) controls.update();
+            if (particles) updateParticles(dt);
+            if (photos.length > 0) updatePhotos(dt);
+
+            if (composer) composer.render();
+        }
+
+        // --- 窗口事件 ---
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            composer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        // --- UI 事件绑定 ---
+        document.getElementById('add-photo-btn').onclick = () => document.getElementById('photo-input').click();
+        document.getElementById('photo-input').onchange = handlePhotoUpload;
+        
+        document.getElementById('music-btn').onclick = () => document.getElementById('music-input').click();
+        document.getElementById('music-input').onchange = handleMusicUpload;
+
+        document.getElementById('manage-photo-btn').onclick = () => {
+            photoManager.classList.add('open');
+        };
+        document.getElementById('close-pm-btn').onclick = () => {
+            photoManager.classList.remove('open');
+        };
+
+        document.getElementById('fullscreen-btn').onclick = () => {
+            if (!document.fullscreenElement) {
+                document.documentElement.requestFullscreen();
+                document.getElementById('fullscreen-btn').innerText = "⛶ 退出全屏";
+            } else {
+                if (document.exitFullscreen) {
+                    document.exitFullscreen();
+                    document.getElementById('fullscreen-btn').innerText = "⛶ 全屏显示";
+                }
+            }
+        };
+
+        // --- 启动 ---
+        init3D();
+        initMediaPipe();
+        animate();
+
+    </script>
+</body>
+</html>
